@@ -4,7 +4,7 @@
 Computer Vision · Predictive Maintenance (Time-Series) · Robot Perception & ML Reliability · Production Software Engineering
 
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-Ahmet%20Numan%20%C5%9Eahin-0A66C2?style=flat&logo=linkedin)](https://www.linkedin.com/in/ahmet-numan-%C5%9Fahin/)
-[![Email](https://img.shields.io/badge/Email-numansahn44%40gmail.com-EA4335?style=flat&logo=gmail)](mailto:numansahn44@gmail.com)
+[![Email](https://img.shields.io/badge/Email-numanshn44%40gmail.com-EA4335?style=flat&logo=gmail)](mailto:numanshn44@gmail.com)
 
 I build **from-scratch PyTorch systems** with strict validation splits, uncertainty/robustness stress testing, latency profiling, and automated CI — alongside offline-capable production desktop and mobile software.
 
