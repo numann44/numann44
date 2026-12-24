@@ -1,0 +1,76 @@
+name: Keep Streamlit Demos Awake
+
+on:
+  schedule:
+    # Runs every 8 hours (well under Streamlit Community Cloud's 12-hour inactivity limit)
+    - cron: "0 */8 * * *"
+  workflow_dispatch:
+
+jobs:
+  wake-streamlit-apps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright & Chromium
+        run: |
+          pip install playwright
+          playwright install chromium
+
+      - name: Visit and wake Streamlit apps
+        run: |
+          python - <<'EOF'
+          import sys
+          import time
+          from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
+
+          URLS = [
+              "https://numan-industrial-inspection.streamlit.app/",
+              "https://numan-engine-health-monitoring.streamlit.app/",
+          ]
+
+          failed = []
+
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              context = browser.new_context(viewport={"width": 1280, "height": 800})
+              page = context.new_page()
+
+              for url in URLS:
+                  print(f"\n=== Checking {url} ===")
+                  try:
+                      page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                      time.sleep(8)
+
+                      wake_btn = page.get_by_role("button", name="Yes, get this app back up!")
+                      if wake_btn.count() > 0 and wake_btn.first.is_visible():
+                          print("App was sleeping — clicking wake-up button...")
+                          wake_btn.first.click()
+                          # Wait up to 3 minutes for the app to finish booting
+                          for _ in range(36):
+                              time.sleep(5)
+                              if page.locator('[data-testid="stAppViewContainer"]').count() > 0:
+                                  print("App woke up and rendered stAppViewContainer!")
+                                  break
+                      else:
+                          print("App is already awake!")
+
+                      # Wait briefly so the Streamlit WebSocket session stays active and resets inactivity timer
+                      page.wait_for_selector('[data-testid="stAppViewContainer"]', timeout=90000)
+                      time.sleep(10)
+                      print(f"OK: {url} (title: {page.title()})")
+                  except Exception as exc:
+                      print(f"ERROR on {url}: {exc}")
+                      failed.append((url, str(exc)))
+
+              browser.close()
+
+          if failed:
+              print("\nFailures:", failed)
+              sys.exit(1)
+          print("\nAll Streamlit apps are awake and verified.")
+          EOF
