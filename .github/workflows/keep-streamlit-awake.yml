@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -26,12 +26,42 @@ jobs:
           python - <<'EOF'
           import sys
           import time
-          from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
+          from playwright.sync_api import sync_playwright
 
           URLS = [
               "https://numan-industrial-inspection.streamlit.app/",
               "https://numan-engine-health-monitoring.streamlit.app/",
           ]
+
+          APP_SELECTORS = [
+              '[data-testid="stAppViewContainer"]',
+              '[data-testid="stApp"]',
+              '.stApp',
+          ]
+
+
+          def find_wake_button(page):
+              for frame in page.frames:
+                  try:
+                      btn = frame.get_by_role("button", name="Yes, get this app back up!")
+                      if btn.count() > 0 and btn.first.is_visible():
+                          return btn.first
+                  except Exception:
+                      pass
+              return None
+
+
+          def is_app_rendered(page):
+              for frame in page.frames:
+                  for sel in APP_SELECTORS:
+                      try:
+                          loc = frame.locator(sel)
+                          if loc.count() > 0 and loc.first.is_visible():
+                              return f"{sel} in {frame.url}"
+                      except Exception:
+                          pass
+              return None
+
 
           failed = []
 
@@ -46,23 +76,31 @@ jobs:
                       page.goto(url, wait_until="domcontentloaded", timeout=60000)
                       time.sleep(8)
 
-                      wake_btn = page.get_by_role("button", name="Yes, get this app back up!")
-                      if wake_btn.count() > 0 and wake_btn.first.is_visible():
+                      wake_btn = find_wake_button(page)
+                      if wake_btn is not None:
                           print("App was sleeping — clicking wake-up button...")
-                          wake_btn.first.click()
-                          # Wait up to 3 minutes for the app to finish booting
-                          for _ in range(36):
-                              time.sleep(5)
-                              if page.locator('[data-testid="stAppViewContainer"]').count() > 0:
-                                  print("App woke up and rendered stAppViewContainer!")
-                                  break
-                      else:
-                          print("App is already awake!")
+                          wake_btn.click()
 
-                      # Wait briefly so the Streamlit WebSocket session stays active and resets inactivity timer
-                      page.wait_for_selector('[data-testid="stAppViewContainer"]', timeout=90000)
+                      matched = None
+                      # Poll up to 3 minutes across main page + Streamlit Community Cloud iframes
+                      for attempt in range(36):
+                          matched = is_app_rendered(page)
+                          if matched:
+                              break
+                          if attempt == 2:
+                              wake_btn = find_wake_button(page)
+                              if wake_btn is not None:
+                                  print("Wake button appeared after load — clicking...")
+                                  wake_btn.click()
+                          time.sleep(5)
+
+                      if not matched:
+                          frame_urls = [f.url for f in page.frames]
+                          raise RuntimeError(f"Streamlit container not found across frames: {frame_urls}")
+
+                      # Keep the WebSocket session open briefly to ensure inactivity timer resets
                       time.sleep(10)
-                      print(f"OK: {url} (title: {page.title()})")
+                      print(f"OK: {url} (title: {page.title()} | matched: {matched})")
                   except Exception as exc:
                       print(f"ERROR on {url}: {exc}")
                       failed.append((url, str(exc)))
