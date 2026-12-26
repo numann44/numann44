@@ -2,8 +2,8 @@ name: Keep Streamlit Demos Awake
 
 on:
   schedule:
-    # Runs every 8 hours (well under Streamlit Community Cloud's 12-hour inactivity limit)
-    - cron: "0 */8 * * *"
+    # Runs every 5 hours at minute :23 (off-peak, well under Streamlit's 12-hour inactivity limit even with Actions queue lag)
+    - cron: "23 */5 * * *"
   workflow_dispatch:
 
 jobs:
